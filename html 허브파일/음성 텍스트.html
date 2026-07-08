@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>한국어 음성 인식 메모장</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Pretendard', sans-serif;
+        }
+        .recording-pulse {
+            animation: pulse 1.8s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        /* Custom scrollbar for better UI */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-red-500 text-white p-2 rounded-xl shadow-md shadow-red-100">
+                    <i data-lucide="mic" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900 tracking-tight">음성 인식 텍스트 메모장</h1>
+                    <p class="text-xs text-slate-500">한국어 음성을 듣고 즉시 텍스트로 기록하고 정리합니다</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span id="statusBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                    <span class="w-2 h-2 mr-1.5 bg-green-500 rounded-full"></span>
+                    준비 완료
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto p-4 flex flex-col md:flex-row gap-6">
+        
+        <!-- Left Column: Voice Recording Area -->
+        <div class="flex-1 flex flex-col gap-4">
+            
+            <!-- Realtime Recognition Panel -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between min-h-[220px] relative">
+                <div>
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-500"></i> 실시간 인식 화면 (STT)
+                        </span>
+                        <div id="recordingIndicator" class="hidden items-center gap-1.5 text-xs text-red-500 font-bold">
+                            <span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                            마이크 켜짐
+                        </div>
+                    </div>
+                    <!-- Interim & Final text shown here -->
+                    <div class="space-y-3">
+                        <p id="interimText" class="text-lg text-slate-400 italic min-h-[3rem] leading-relaxed">
+                            아래의 '녹음 시작' 버튼을 누르고 한국어로 말씀해 보세요...
+                        </p>
+                        <p id="finalText" class="text-xl text-slate-900 font-semibold leading-relaxed hidden">
+                            <!-- 완성된 문장이 임시로 표시되는 공간 -->
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Live Control Buttons -->
+                <div class="flex justify-between items-center mt-6 pt-4 border-t border-slate-100">
+                    <p class="text-xs text-slate-400">말을 끝내면 우측 노트 목록에 자동 추가됩니다.</p>
+                    <button id="clearRealtimeBtn" class="text-slate-400 hover:text-slate-600 transition p-1.5 rounded-lg hover:bg-slate-50 text-xs flex items-center gap-1">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i> 비우기
+                    </button>
+                </div>
+            </div>
+
+            <!-- Big Mic Recording Button Panel -->
+            <div class="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center gap-5">
+                <div class="relative">
+                    <button id="recordBtn" class="w-24 h-24 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-lg hover:shadow-red-200 transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-red-100">
+                        <i id="recordIcon" data-lucide="mic" class="w-10 h-10"></i>
+                    </button>
+                </div>
+                <div class="text-center">
+                    <p id="recordStateText" class="font-bold text-lg text-slate-800">음성 인식 시작</p>
+                    <p class="text-xs text-slate-400 mt-1 max-w-sm leading-relaxed">
+                        브라우저 기본 마이크 권한이 필요합니다. 한 문장씩 또박또박 말씀하시면 정확도가 향상됩니다.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Column: Note Pad & Saved Transcripts -->
+        <div class="w-full md:w-96 flex flex-col gap-4">
+            
+            <!-- Quick Actions Banner -->
+            <div class="bg-gradient-to-br from-indigo-50 to-blue-50 p-4 rounded-2xl border border-indigo-100">
+                <h3 class="font-bold text-indigo-900 text-sm flex items-center gap-1.5 mb-1">
+                    <i data-lucide="info" class="w-4 h-4"></i> 편리한 메모 팁
+                </h3>
+                <ul class="text-[11px] text-indigo-800 space-y-1 list-disc list-inside">
+                    <li>음성 인식이 종료되면 노트 리스트에 담깁니다.</li>
+                    <li>기록된 노트의 텍스트는 클릭하여 바로 수정이 가능합니다.</li>
+                    <li>우측 상단 <strong>'내보내기'</strong>로 텍스트 파일 저장이 가능합니다.</li>
+                </ul>
+            </div>
+
+            <!-- Main Note List Area -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex-1 flex flex-col min-h-[400px]">
+                <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-1.5">
+                        <h3 class="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+                            <i data-lucide="file-text" class="w-4 h-4 text-slate-500"></i> 기록된 텍스트 목록
+                        </h3>
+                        <span id="noteCount" class="text-xs bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full font-bold">0개</span>
+                    </div>
+                    <div class="flex items-center space-x-1">
+                        <button id="copyAllBtn" class="text-slate-500 hover:text-indigo-600 transition p-1.5 rounded-md hover:bg-slate-50" title="전체 복사">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                        </button>
+                        <button id="exportBtn" class="text-slate-500 hover:text-indigo-600 transition p-1.5 rounded-md hover:bg-slate-50" title="TXT 파일로 내보내기">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                        </button>
+                        <button id="clearAllBtn" class="text-slate-400 hover:text-red-500 transition p-1.5 rounded-md hover:bg-red-50" title="전체 삭제">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Saved Notes Container (Scrollable) -->
+                <div id="notesContainer" class="flex-1 overflow-y-auto max-h-[350px] space-y-3 pr-1">
+                    <!-- Dynamic Notes will render here -->
+                    <div id="emptyState" class="text-center py-16 text-slate-400 flex flex-col items-center justify-center gap-2">
+                        <i data-lucide="message-square-dashed" class="w-8 h-8 text-slate-300"></i>
+                        <p class="text-xs">기록된 음성 텍스트가 없습니다.</p>
+                        <p class="text-[10px] text-slate-300">마이크 버튼을 눌러 말을 시작해 보세요!</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white text-xs px-4 py-3 rounded-full shadow-lg opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2 z-50">
+        <i data-lucide="info" class="w-4 h-4 text-blue-400"></i>
+        <span id="toastMsg">알림 메시지</span>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-100 py-4 mt-8">
+        <div class="max-w-4xl mx-auto px-4 text-center text-xs text-slate-400">
+            © 2026 로컬 한국어 STT 메모 시스템. Web Speech API 및 LocalStorage로 안전하게 개인 정보가 브라우저 내에만 기록됩니다.
+        </div>
+    </footer>
+
+    <script>
+        // --- 1. 앱 상태 및 상수 관리 ---
+        let notesList = [];
+        let recognition = null;
+        let isRecording = false;
+        let speechTimer = null; // 대화 멈춤 감지 타이머
+
+        // DOM Elements
+        const recordBtn = document.getElementById('recordBtn');
+        const recordIcon = document.getElementById('recordIcon');
+        const recordStateText = document.getElementById('recordStateText');
+        const interimTextEl = document.getElementById('interimText');
+        const recordingIndicator = document.getElementById('recordingIndicator');
+        const statusBadge = document.getElementById('statusBadge');
+        const notesContainer = document.getElementById('notesContainer');
+        const noteCountEl = document.getElementById('noteCount');
+        const emptyState = document.getElementById('emptyState');
+        
+        // Buttons
+        const clearRealtimeBtn = document.getElementById('clearRealtimeBtn');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const copyAllBtn = document.getElementById('copyAllBtn');
+        const exportBtn = document.getElementById('exportBtn');
+
+        // --- 2. 로컬스토리지 연동 ---
+        function loadNotes() {
+            const saved = localStorage.getItem('voice_notes_list');
+            if (saved) {
+                notesList = JSON.parse(saved);
+            }
+            renderNotes();
+        }
+
+        function saveNotes() {
+            localStorage.setItem('voice_notes_list', JSON.stringify(notesList));
+            renderNotes();
+        }
+
+        // --- 3. Web Speech API (인식기) 구현 ---
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                updateStatusBadge(false, "음성 인식 미지원 브라우저");
+                showToast("현재 브라우저는 Web Speech API를 지원하지 않습니다. Chrome 혹은 최신 Edge 브라우저를 이용해 주세요.");
+                return false;
+            }
+
+            recognition = new SpeechRecognition();
+            // 연속 모드: 마이크를 켠 동안 사용자가 말을 멈춰도 꺼지지 않고 계속 듣습니다.
+            recognition.continuous = true; 
+            // 실시간 중간 결과 반영: 단어가 실시간으로 갱신되는 모습을 보정해 줍니다.
+            recognition.interimResults = true; 
+            recognition.lang = 'ko-KR'; // 한국어 인식 대상 설정
+
+            // 이벤트 핸들러
+            recognition.onstart = () => {
+                isRecording = true;
+                recordIcon.setAttribute('data-lucide', 'square');
+                recordBtn.className = "w-24 h-24 bg-red-600 text-white rounded-full flex items-center justify-center shadow-lg recording-pulse focus:outline-none";
+                recordStateText.innerHTML = '<span class="text-red-500 font-bold">인식 중... 말씀하세요</span>';
+                recordingIndicator.classList.remove('hidden');
+                recordingIndicator.classList.add('flex');
+                updateStatusBadge(true, "음성 분석 중");
+                lucide.createIcons();
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+
+                // UI에 중간 변환 텍스트 반영
+                if (interimTranscript) {
+                    interimTextEl.innerText = interimTranscript;
+                    interimTextEl.classList.remove('italic', 'text-slate-400');
+                    interimTextEl.classList.add('text-slate-800');
+                }
+
+                // 완성된 하나의 대화 단위가 처리되었을 때
+                if (finalTranscript) {
+                    addNewNote(finalTranscript.trim());
+                    interimTextEl.innerHTML = '<span class="text-slate-400 italic">계속 말씀해 주세요...</span>';
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error("음성인식 에러 감지:", event.error);
+                if (event.error === 'not-allowed') {
+                    showToast("마이크 사용 권한이 거부되었습니다.");
+                } else if (event.error !== 'no-speech') {
+                    showToast("마이크 연결 오류가 발생했습니다: " + event.error);
+                }
+                stopRecording();
+            };
+
+            recognition.onend = () => {
+                stopRecording();
+            };
+
+            return true;
+        }
+
+        // --- 4. 레코딩 제어 기능 ---
+        function startRecording() {
+            if (!recognition) {
+                const initSuccess = initSpeechRecognition();
+                if (!initSuccess) return;
+            }
+            try {
+                recognition.start();
+            } catch (e) {
+                console.warn("오류 방지: 음성 인식이 이미 실행 중입니다.");
+            }
+        }
+
+        function stopRecording() {
+            if (!isRecording) return;
+            isRecording = false;
+            if (recognition) {
+                recognition.stop();
+            }
+            recordIcon.setAttribute('data-lucide', 'mic');
+            recordBtn.className = "w-24 h-24 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-lg hover:shadow-red-200 transition-all duration-300 focus:outline-none";
+            recordStateText.innerText = '음성 인식 시작';
+            recordingIndicator.classList.add('hidden');
+            recordingIndicator.classList.remove('flex');
+            updateStatusBadge(true, "준비 완료");
+            lucide.createIcons();
+        }
+
+        // --- 5. 노트 핸들링 로직 ---
+        function addNewNote(text) {
+            if (!text || text.length < 2) return; // 너무 짧거나 불완전한 텍스트 제외
+
+            const currentTime = new Date().toLocaleTimeString('ko-KR', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+
+            const newNote = {
+                id: Date.now(),
+                time: currentTime,
+                text: text
+            };
+
+            notesList.unshift(newNote); // 최신 글이 항상 위로 오게 배치
+            saveNotes();
+            showToast("텍스트 추가됨: " + (text.length > 10 ? text.substring(0, 10) + "..." : text));
+        }
+
+        // 노트 개별 삭제
+        window.deleteNote = function(id) {
+            notesList = notesList.filter(note => note.id !== id);
+            saveNotes();
+            showToast("메모가 삭제되었습니다.");
+        };
+
+        // 개별 노트 편집 기능
+        window.updateNoteText = function(id, newText) {
+            const noteIndex = notesList.findIndex(note => note.id === id);
+            if (noteIndex > -1) {
+                notesList[noteIndex].text = newText;
+                // UI 렌더링 유지하되 스토리지에만 바로 동기화
+                localStorage.setItem('voice_notes_list', JSON.stringify(notesList));
+            }
+        };
+
+        // 개별 텍스트 복사 (execCommand 사용으로 완벽한 하위 iFrame 호환성 유지)
+        window.copyNoteText = function(text) {
+            const tempElem = document.createElement('textarea');
+            tempElem.value = text;
+            document.body.appendChild(tempElem);
+            tempElem.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempElem);
+            showToast("해당 문장이 클립보드에 복사되었습니다.");
+        };
+
+        // --- 6. 화면 렌더링 UI 업데이트 ---
+        function renderNotes() {
+            // 빈 상태 관리
+            if (notesList.length === 0) {
+                notesContainer.innerHTML = '';
+                notesContainer.appendChild(emptyState);
+                noteCountEl.innerText = "0개";
+                return;
+            }
+
+            // 목록 제거 후 리빌드
+            notesContainer.innerHTML = '';
+            noteCountEl.innerText = `${notesList.length}개`;
+
+            notesList.forEach(note => {
+                const noteDiv = document.createElement('div');
+                noteDiv.className = "p-3.5 bg-slate-50 rounded-xl border border-slate-200 hover:border-slate-300 transition flex flex-col gap-2 relative group shadow-sm";
+                noteDiv.innerHTML = `
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                        <span class="flex items-center gap-1">
+                            <i data-lucide="clock" class="w-3.5 h-3.5"></i> ${note.time}
+                        </span>
+                        <div class="flex items-center gap-1 opacity-80 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onclick="copyNoteText(\`${note.text.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`)" class="p-1 hover:text-indigo-600 hover:bg-white rounded-md border border-transparent hover:border-slate-100" title="복사">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="deleteNote(${note.id})" class="p-1 hover:text-red-500 hover:bg-red-50 rounded-md border border-transparent hover:border-red-100" title="삭제">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <!-- Editable content area -->
+                    <div 
+                        contenteditable="true" 
+                        onblur="updateNoteText(${note.id}, this.innerText)" 
+                        class="text-xs text-slate-700 leading-relaxed font-medium focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-200 p-1 rounded-md transition-all cursor-text"
+                    >${note.text}</div>
+                `;
+                notesContainer.appendChild(noteDiv);
+            });
+            lucide.createIcons();
+        }
+
+        // --- 7. 유틸리티 함수 ---
+        function updateStatusBadge(isReady, message) {
+            if (isReady) {
+                statusBadge.className = "inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800";
+                statusBadge.innerHTML = `<span class="w-2 h-2 mr-1.5 bg-green-500 rounded-full animate-pulse"></span>${message}`;
+            } else {
+                statusBadge.className = "inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800";
+                statusBadge.innerHTML = `<span class="w-2 h-2 mr-1.5 bg-red-500 rounded-full"></span>${message}`;
+            }
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = message;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 2500);
+        }
+
+        // --- 8. 이벤트 바인딩 ---
+
+        // 녹음 버튼 클릭 핸들러
+        recordBtn.addEventListener('click', () => {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        });
+
+        // 실시간 화면 지우기 버튼
+        clearRealtimeBtn.addEventListener('click', () => {
+            interimTextEl.innerHTML = '<span class="text-slate-400 italic">아래의 \'녹음 시작\' 버튼을 누르고 한국어로 말씀해 보세요...</span>';
+            interimTextEl.classList.add('italic', 'text-slate-400');
+            showToast("실시간 텍스트 대기창이 초기화되었습니다.");
+        });
+
+        // 전체 목록 비우기
+        clearAllBtn.addEventListener('click', () => {
+            if (notesList.length === 0) return;
+            if (confirm("정말로 모든 기록을 삭제하시겠습니까? (복구 불가능)")) {
+                notesList = [];
+                saveNotes();
+                showToast("모든 기록이 전체 삭제되었습니다.");
+            }
+        });
+
+        // 전체 복사 기능
+        copyAllBtn.addEventListener('click', () => {
+            if (notesList.length === 0) {
+                showToast("복사할 내용이 없습니다.");
+                return;
+            }
+            const fullText = notesList.map(n => `[${n.time}] ${n.text}`).reverse().join('\n');
+            
+            const tempElem = document.createElement('textarea');
+            tempElem.value = fullText;
+            document.body.appendChild(tempElem);
+            tempElem.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempElem);
+            showToast("전체 대화 내용이 복사되었습니다.");
+        });
+
+        // 파일 내보내기 (TXT 파일 생성)
+        exportBtn.addEventListener('click', () => {
+            if (notesList.length === 0) {
+                showToast("저장할 내용이 없습니다.");
+                return;
+            }
+
+            const today = new Date().toISOString().slice(0, 10);
+            const header = `=== 한국어 음성 인식 텍스트 기록 (${today}) ===\n\n`;
+            const content = notesList.map(n => `[${n.time}] ${n.text}`).reverse().join('\n');
+            const fullText = header + content;
+
+            const blob = new Blob([fullText], { type: 'text/plain;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `voice_notes_${today.replace(/-/g, '')}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("기록이 파일로 다운로드되었습니다.");
+        });
+
+        // 초기 페이지 진입 시 환경 점검 및 데이터 바인딩
+        window.onload = () => {
+            lucide.createIcons();
+            loadNotes();
+        };
+    </script>
+</body>
+</html>
